@@ -1,6 +1,6 @@
 {
   "name": "CI Python (BSR)",
-  "description": "Relit le style avec ruff et lance les tests pytest d'un outil Python.",
+  "description": "Bloque sur les erreurs de code, signale le style sans bloquer et lance les tests pytest d'un outil Python.",
   "iconName": "octicon code",
   "categories": ["Python"],
   "filePatterns": ["pyproject.toml$", "requirements.txt$", "setup.py$"]

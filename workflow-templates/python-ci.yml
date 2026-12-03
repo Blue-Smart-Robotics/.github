@@ -1,4 +1,4 @@
-# Modèle BSR : relit le style (ruff) et lance les tests (pytest) d'un outil Python.
+# Modèle BSR : bloque sur les vraies erreurs (ruff), signale le style sans bloquer, lance les tests (pytest).
 name: CI Python
 
 on:
@@ -32,13 +32,16 @@ jobs:
           if [ -f pyproject.toml ]; then pip install -e ".[dev]" || pip install -e .; fi
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: Relire le style
-        run: ruff check .
+      - name: Erreurs bloquantes (syntaxe, noms inconnus)
+        run: ruff check --select E9,F63,F7,F82 .
+
+      - name: Style (indicatif, ne bloque pas)
+        run: ruff check . --exit-zero --statistics
 
       - name: Lancer les tests
         run: |
           if find . -path ./.git -prune -o -name 'test_*.py' -print | grep -q .; then
-            pytest -q
+            python -m pytest -q
           else
             echo "Aucun test pour l'instant."
           fi
