@@ -1,0 +1,7 @@
+{
+  "name": "Cloudflare Worker (BSR)",
+  "description": "Tests et construction d'un outil web, puis déploiement sur Cloudflare depuis la branche principale.",
+  "iconName": "octicon cloud",
+  "categories": ["JavaScript", "TypeScript"],
+  "filePatterns": ["wrangler.toml$", "wrangler.jsonc?$"]
+}

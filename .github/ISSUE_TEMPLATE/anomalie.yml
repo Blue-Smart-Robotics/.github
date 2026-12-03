@@ -1,0 +1,36 @@
+name: Anomalie
+description: Quelque chose ne marche pas comme prévu.
+title: "[Anomalie] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: constat
+    attributes:
+      label: Ce qui se passe
+      description: Ce que vous avez observé, avec le message d'erreur s'il y en a un.
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui était attendu
+    validations:
+      required: true
+  - type: textarea
+    id: reproduire
+    attributes:
+      label: Comment le reproduire
+      placeholder: |
+        1. …
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Version ou révision
+      description: Étiquette, révision de carte ou commit.
+      placeholder: v1.2.0, hw-v1.1, abc1234
+  - type: textarea
+    id: contexte
+    attributes:
+      label: Contexte
+      description: Poste, carte, banc d'essai, conditions… Pas de document client ni de secret.

@@ -1,0 +1,50 @@
+# Modèle BSR : compile un firmware Zephyr (application avec manifeste west.yml à la racine)
+# et lance ses tests Twister sur la cible simulée native_sim.
+name: CI Zephyr
+
+on:
+  push:
+    branches: [ $default-branch ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # À adapter : la carte cible du firmware.
+  CARTE: nucleo_g474re
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      # Image officielle du projet Zephyr ; mettre à jour l'étiquette avec la version de Zephyr utilisée.
+      image: ghcr.io/zephyrproject-rtos/ci:v0.27.4
+    env:
+      CMAKE_PREFIX_PATH: /opt/toolchains
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Préparer l'espace west
+        run: |
+          west init -l app
+          west update -o=--depth=1 -n
+
+      - name: Compiler
+        run: west build -b "$CARTE" app -p always
+
+      - name: Tests (Twister, native_sim)
+        run: |
+          if [ -d app/tests ]; then
+            west twister -T app/tests -p native_sim --inline-logs
+          else
+            echo "Aucun test pour l'instant."
+          fi

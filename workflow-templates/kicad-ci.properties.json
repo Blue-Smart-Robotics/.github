@@ -1,0 +1,7 @@
+{
+  "name": "CI KiCad (BSR)",
+  "description": "Contrôles ERC et DRC des cartes ; sur une étiquette hw-v*, Gerbers, perçages, placement, BOM et schéma joints à la Release.",
+  "iconName": "octicon cpu",
+  "categories": ["Hardware"],
+  "filePatterns": [".*\\.kicad_pro$"]
+}

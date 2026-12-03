@@ -1,0 +1,88 @@
+# Modèle BSR : contrôle les cartes KiCad à chaque modification et produit les fichiers
+# de fabrication pour chaque révision étiquetée hw-vA.B (ex. hw-v1.1).
+name: CI KiCad
+
+on:
+  push:
+    branches: [ $default-branch ]
+    tags: [ "hw-v*" ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cartes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: kicad/kicad:9.0
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Contrôle électrique (ERC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          mkdir -p rapports
+          for pro in **/*.kicad_pro; do
+            sch="${pro%.kicad_pro}.kicad_sch"
+            [ -f "$sch" ] || continue
+            nom="$(basename "${pro%.kicad_pro}")"
+            kicad-cli sch erc --exit-code-violations --output "rapports/${nom}-erc.rpt" "$sch"
+          done
+
+      - name: Contrôle de routage (DRC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          for pcb in **/*.kicad_pcb; do
+            nom="$(basename "${pcb%.kicad_pcb}")"
+            kicad-cli pcb drc --exit-code-violations --output "rapports/${nom}-drc.rpt" "$pcb"
+          done
+
+      - name: Fichiers de fabrication
+        if: startsWith(github.ref, 'refs/tags/hw-v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          mkdir -p fabrication
+          for pro in **/*.kicad_pro; do
+            base="${pro%.kicad_pro}"
+            nom="$(basename "$base")"
+            dossier="fabrication/${nom}-${GITHUB_REF_NAME}"
+            mkdir -p "$dossier/gerbers"
+            if [ -f "${base}.kicad_pcb" ]; then
+              kicad-cli pcb export gerbers --output "$dossier/gerbers/" "${base}.kicad_pcb"
+              kicad-cli pcb export drill --output "$dossier/gerbers/" "${base}.kicad_pcb"
+              kicad-cli pcb export pos --format csv --units mm --side both --output "$dossier/placement.csv" "${base}.kicad_pcb"
+            fi
+            if [ -f "${base}.kicad_sch" ]; then
+              kicad-cli sch export bom --output "$dossier/bom.csv" "${base}.kicad_sch"
+              kicad-cli sch export pdf --output "$dossier/schema.pdf" "${base}.kicad_sch"
+            fi
+            (cd fabrication && python3 -m zipfile -c "${nom}-${GITHUB_REF_NAME}.zip" "${nom}-${GITHUB_REF_NAME}")
+          done
+
+      - name: Conserver les rapports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapports-kicad
+          path: rapports/
+          if-no-files-found: ignore
+
+      - name: Joindre à la Release
+        if: startsWith(github.ref, 'refs/tags/hw-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: fabrication/*.zip

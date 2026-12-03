@@ -1,0 +1,7 @@
+{
+  "name": "CI Python (BSR)",
+  "description": "Relit le style avec ruff et lance les tests pytest d'un outil Python.",
+  "iconName": "octicon code",
+  "categories": ["Python"],
+  "filePatterns": ["pyproject.toml$", "requirements.txt$", "setup.py$"]
+}

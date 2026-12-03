@@ -1,0 +1,27 @@
+name: Évolution
+description: Une nouvelle fonction ou une amélioration.
+title: "[Évolution] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Le besoin
+      description: Ce qu'on veut pouvoir faire, et pourquoi.
+    validations:
+      required: true
+  - type: textarea
+    id: proposition
+    attributes:
+      label: Proposition
+      description: Une piste de solution, si vous en avez une.
+  - type: textarea
+    id: criteres
+    attributes:
+      label: C'est fini quand…
+      description: Les conditions qui permettront de dire que l'évolution est faite.
+      placeholder: |
+        - …
+        - …
+    validations:
+      required: true

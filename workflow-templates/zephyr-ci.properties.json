@@ -1,0 +1,7 @@
+{
+  "name": "CI Zephyr (BSR)",
+  "description": "Compile le firmware avec west et lance les tests Twister sur native_sim.",
+  "iconName": "octicon cpu",
+  "categories": ["C"],
+  "filePatterns": ["west.yml$", "prj.conf$"]
+}
