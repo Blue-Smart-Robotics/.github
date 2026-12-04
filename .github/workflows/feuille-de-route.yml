@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ secrets.FEUILLE_DE_ROUTE_TOKEN }}
           ORGANISATION: ${{ github.repository_owner }}
           PROJET: "1"
-          EXCLUS: ".github"
+          EXCLUS: ".github,.github-private"
         run: python3 scripts/feuille_de_route.py
 
       # GitHub suspend les tâches planifiées d'un dépôt public sans activité depuis 60 jours.
