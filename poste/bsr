@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Commande du poste Blue Smart Robotics.
+#
+#   bsr etat                        état de chaque dépôt : modifications, avance, retard
+#   bsr maj                         met à jour tous les dépôts et les environnements (relance l'installateur)
+#   bsr publier [dépôt] "phrase"    enregistre et envoie sur GitHub les modifications d'un dépôt
+#   bsr aide                        ce message
+#
+# Sans nom de dépôt, « bsr publier » agit sur le dépôt du dossier courant.
+
+set -uo pipefail
+ORG="${BSR_ORG:-Blue-Smart-Robotics}"
+ROOT="${BSR_ROOT:-$HOME/dev/Blue-Smart-Robotics}"
+KIT_URL="${BSR_KIT_URL:-https://raw.githubusercontent.com/$ORG/.github/main/poste}"
+
+rouge() { printf '\033[31m%s\033[0m\n' "$*"; }
+jaune() { printf '\033[33m%s\033[0m\n' "$*"; }
+
+aide() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+
+etat() {
+  local cible depot branche modifs avance retard ligne
+  printf '%-26s %-18s %s\n' "DEPOT" "BRANCHE" "ETAT"
+  for cible in "$ROOT"/*/; do
+    cible="${cible%/}"; depot="$(basename "$cible")"
+    [ -d "$cible/.git" ] || continue
+    git -C "$cible" fetch -q >/dev/null 2>&1 || true
+    branche="$(git -C "$cible" branch --show-current 2>/dev/null)"
+    modifs="$(git -C "$cible" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+    avance="$(git -C "$cible" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)"
+    retard="$(git -C "$cible" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)"
+    ligne=""
+    [ "$modifs" != "0" ] && ligne="$ligne$modifs fichier(s) modifié(s) · "
+    [ "$avance" != "0" ] && ligne="$ligne$avance envoi(s) à publier · "
+    [ "$retard" != "0" ] && ligne="$ligne$retard nouveauté(s) à récupérer (bsr maj) · "
+    [ -n "$ligne" ] || ligne="à jour"
+    printf '%-26s %-18s %s\n' "$depot" "${branche:-?}" "${ligne% · }"
+  done
+}
+
+maj() {
+  local installateur="$ROOT/.github/poste/installer.sh"
+  if [ -d "$ROOT/.github/.git" ]; then git -C "$ROOT/.github" pull --ff-only -q >/dev/null 2>&1 || true; fi
+  if [ -f "$installateur" ]; then
+    bash "$installateur"
+  else
+    curl -fsSL "$KIT_URL/installer.sh" | bash
+  fi
+}
+
+# Fichiers et contenus qui ne doivent jamais partir sur GitHub.
+SECRETS_NOMS='(^|/)(\.env(\..*)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|id_rsa.*|id_ed25519.*|credentials.*\.json|.*secret.*\.(json|ya?ml|txt))$'
+SECRETS_CONTENU='AIza[0-9A-Za-z_-]{35}|sk-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+
+# Branche « type/sujet-court » tirée de la phrase (règle de CONTRIBUTING.md) : fix/, doc/, ci/, hw/ ou feat/.
+nom_de_branche() {
+  local phrase="$1" type="feat" sujet
+  case "$(printf '%s' "$phrase" | tr '[:upper:]' '[:lower:]')" in
+    corrig*|correction*|répar*|repar*|fix*) type="fix" ;;
+    doc*|lisezmoi*|readme*|rédig*|explique*) type="doc" ;;
+    ci\ *|intégration\ continue*|workflow*) type="ci" ;;
+    schéma*|schema*|carte*|pcb*|kicad*|routage*) type="hw" ;;
+  esac
+  # Accents retirés lettre par lettre : sed ne compte pas un caractère accentué comme une seule lettre partout.
+  sujet="$(printf '%s' "$phrase" | sed 's/é/e/g; s/è/e/g; s/ê/e/g; s/ë/e/g; s/É/e/g; s/È/e/g; s/Ê/e/g; s/à/a/g; s/â/a/g; s/ä/a/g; s/À/a/g; s/Â/a/g; s/î/i/g; s/ï/i/g; s/Î/i/g; s/ô/o/g; s/ö/o/g; s/Ô/o/g; s/ù/u/g; s/û/u/g; s/ü/u/g; s/Û/u/g; s/ç/c/g; s/Ç/c/g; s/œ/oe/g; s/Œ/oe/g')"
+  sujet="$(printf '%s' "$sujet" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//' | cut -c1-40 | sed 's/-*$//')"
+  printf '%s/%s' "$type" "${sujet:-modification}"
+}
+
+publier() {
+  local depot="" phrase="" cible branche fichiers suspects
+  if [ $# -ge 2 ]; then depot="$1"; phrase="$2"
+  elif [ $# -eq 1 ]; then phrase="$1"
+  fi
+  if [ -n "$depot" ]; then
+    cible="$ROOT/$depot"
+  else
+    cible="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+    depot="$(basename "${cible:-?}")"
+  fi
+  [ -d "$cible/.git" ] || { rouge "Dépôt introuvable : ${depot}. Exemple : bsr publier mon-outil \"Corrige le calcul du délai\""; exit 1; }
+  if [ -z "$phrase" ]; then
+    printf 'Phrase courte décrivant la modification (elle entre dans la feuille de route) : '
+    IFS= read -r phrase
+  fi
+  [ "${#phrase}" -ge 5 ] || { rouge "Il faut une phrase d'au moins quelques mots."; exit 1; }
+  [ "${#phrase}" -le 72 ] || { rouge "Phrase trop longue (${#phrase} caractères) : 72 au plus, elle s'affiche dans la feuille de route."; exit 1; }
+
+  cd "$cible" || exit 1
+  branche="$(git branch --show-current)"
+  [ -n "$branche" ] || { rouge "$depot n'est sur aucune branche : rien n'est envoyé."; exit 1; }
+
+  git add -A
+  if git diff --cached --quiet; then
+    if [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0)" = "0" ]; then
+      echo "$depot : rien à publier."; exit 0
+    fi
+  else
+    fichiers="$(git diff --cached --name-only)"
+    suspects="$(printf '%s\n' "$fichiers" | grep -Ei "$SECRETS_NOMS" || true)"
+    if [ -z "$suspects" ]; then
+      suspects="$(git diff --cached -U0 | grep -E '^\+' | grep -Eo "$SECRETS_CONTENU" | head -3 || true)"
+      [ -n "$suspects" ] && suspects="contenu ressemblant à une clé d'accès ($(printf '%s' "$suspects" | cut -c1-8)…)"
+    fi
+    if [ -n "$suspects" ]; then
+      git reset -q
+      rouge "Envoi refusé : secret probable dans les modifications de $depot :"
+      printf '  %s\n' "$suspects"
+      echo "Retirer le fichier ou la clé (et révoquer la clé si elle a déjà circulé), puis recommencer."
+      exit 1
+    fi
+    echo "$depot ($branche) : $(printf '%s\n' "$fichiers" | wc -l | tr -d ' ') fichier(s)"
+    printf '%s\n' "$fichiers" | head -15 | sed 's/^/  /'
+    git commit -q -m "$phrase" || { rouge "Enregistrement impossible."; exit 1; }
+  fi
+
+  if ! git pull --rebase -q >/dev/null 2>&1; then
+    git rebase --abort >/dev/null 2>&1 || true
+    rouge "Quelqu'un a modifié les mêmes lignes sur GitHub : rien n'est perdu, mais il faut fusionner à la main."
+    echo "Votre modification est enregistrée sur le poste. Demander de l'aide avant de recommencer."
+    exit 1
+  fi
+  if git push -q -u origin "$branche" 2>/tmp/bsr_push_$$; then
+    echo "Publié sur GitHub : $ORG/$depot, branche $branche."
+  else
+    if grep -qiE 'protected|GH006|review' /tmp/bsr_push_$$; then
+      jaune "La branche $branche est protégée : la modification part sur une branche à part, à faire relire (pull request)."
+      local nouvelle
+      nouvelle="$(nom_de_branche "$phrase")"
+      # La modification part sur la nouvelle branche ; la branche protégée revient à l'état de GitHub.
+      git switch -q -c "$nouvelle" && git branch -q -f "$branche" "origin/$branche" && git push -q -u origin "$nouvelle" \
+        && gh pr create --fill --base "$branche" --head "$nouvelle" >/dev/null 2>&1 \
+        && echo "Demande de relecture ouverte : $(gh pr view --json url --jq .url 2>/dev/null)"
+    else
+      rouge "Envoi refusé par GitHub :"; sed 's/^/  /' /tmp/bsr_push_$$
+    fi
+  fi
+  rm -f /tmp/bsr_push_$$
+}
+
+case "${1:-aide}" in
+  etat|état|status) etat ;;
+  maj|mise-a-jour|update) maj ;;
+  publier|publish) shift; publier "$@" ;;
+  *) aide ;;
+esac
