@@ -9,7 +9,7 @@ Ouvrez un ticket (onglet **Issues** > **New issue**) avec le formulaire « Anoma
 ## Proposer une modification
 
 1. Créez une branche nommée `type/sujet-court` : `feat/`, `fix/`, `hw/`, `doc/` ou `ci/`.
-2. Écrivez des messages de commit à l'impératif, avec une première ligne de moins de 72 caractères.
+2. Écrivez des messages de commit à l'impératif, avec une première ligne de moins de 72 caractères : elle apparaît dans la feuille de route de l'équipe.
 3. Ouvrez une pull request vers `main` et remplissez le modèle de description.
 4. Attendez que l'intégration continue passe et qu'une autre personne relise.
 

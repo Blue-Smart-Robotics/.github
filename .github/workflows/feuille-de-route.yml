@@ -1,0 +1,39 @@
+# Met à jour la feuille de route de l'organisation (projet GitHub n° 1) à partir des envois
+# sur les dépôts : une carte par dépôt, créée en « Todo », qui passe en « In Progress » au
+# premier envoi, avec l'historique des messages d'envoi. Voir scripts/feuille_de_route.py.
+name: Feuille de route
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"   # toutes les 15 minutes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write                   # pour garder la planification active (voir la dernière étape)
+
+concurrency:
+  group: feuille-de-route
+  cancel-in-progress: false
+
+jobs:
+  synchroniser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Mettre à jour la feuille de route
+        env:
+          GH_TOKEN: ${{ secrets.FEUILLE_DE_ROUTE_TOKEN }}
+          ORGANISATION: ${{ github.repository_owner }}
+          PROJET: "1"
+          EXCLUS: ".github"
+        run: python3 scripts/feuille_de_route.py
+
+      # GitHub suspend les tâches planifiées d'un dépôt public sans activité depuis 60 jours.
+      - name: Garder la planification active
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/feuille-de-route.yml/enable" --silent || true
